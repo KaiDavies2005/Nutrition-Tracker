@@ -1,0 +1,1505 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nutrition Tracker</title>
+  <meta name="description" content="A single-file web nutrition tracker with Open Food Facts search, barcode lookup, meal logging, custom foods, targets, and history.">
+  <style>
+    :root {
+      --ink: #17211d;
+      --muted: rgba(23, 33, 29, 0.66);
+      --line: rgba(23, 33, 29, 0.13);
+      --page: #f6faf7;
+      --paper: #ffffff;
+      --soft: #edf5f0;
+      --leaf: #2f7d57;
+      --leaf-dark: #245f43;
+      --sky: #4b8fba;
+      --citrus: #f2b640;
+      --berry: #bc4b62;
+      --shadow: 0 18px 45px rgba(23, 33, 29, 0.08);
+    }
+    * { box-sizing: border-box; }
+    html {
+      min-height: 100%;
+      background: var(--page);
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    body {
+      min-height: 100vh;
+      margin: 0;
+      background: linear-gradient(180deg, #edf5f0 0, #f6faf7 290px);
+    }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: not-allowed; opacity: 0.6; }
+    a { color: inherit; }
+    .app { min-height: 100vh; padding-bottom: 78px; }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      border-bottom: 1px solid var(--line);
+      background: rgba(255,255,255,0.92);
+      backdrop-filter: blur(12px);
+    }
+    .topbar-inner {
+      width: min(1180px, calc(100vw - 24px));
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 0;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 950; }
+    .mark {
+      display: grid;
+      width: 38px;
+      height: 38px;
+      place-items: center;
+      border-radius: 8px;
+      background: var(--leaf);
+      color: #fff;
+      font-weight: 950;
+    }
+    .desktop-nav { display: none; align-items: center; gap: 5px; }
+    .mobile-nav {
+      position: fixed;
+      inset: auto 0 0 0;
+      z-index: 25;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      border-top: 1px solid var(--line);
+      background: #fff;
+    }
+    .mobile-nav button {
+      min-height: 64px;
+      border: 0;
+      background: transparent;
+      color: rgba(23,33,29,0.58);
+      font-size: 12px;
+      font-weight: 850;
+    }
+    .mobile-nav button.active { color: var(--leaf); }
+    main {
+      width: min(1180px, calc(100vw - 24px));
+      margin: 0 auto;
+      padding: 20px 0 34px;
+    }
+    .auth {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 18px;
+    }
+    .surface {
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: rgba(255,255,255,0.94);
+      box-shadow: var(--shadow);
+    }
+    .panel { padding: 16px; }
+    .stack { display: grid; gap: 14px; }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .between { display: flex; flex-direction: column; gap: 12px; }
+    .grid-2, .grid-3, .grid-4 { display: grid; gap: 12px; }
+    .split { display: grid; gap: 14px; }
+    h1, h2, h3, p { margin-top: 0; }
+    .title { margin-bottom: 5px; font-size: clamp(28px, 4vw, 40px); line-height: 1; font-weight: 950; letter-spacing: 0; }
+    .section-title { margin-bottom: 5px; font-size: 21px; font-weight: 950; letter-spacing: 0; }
+    .muted { color: var(--muted); }
+    .tiny { color: var(--muted); font-size: 12px; font-weight: 750; }
+    .label { display: block; margin-bottom: 6px; color: rgba(23,33,29,0.72); font-size: 12px; font-weight: 900; }
+    .field {
+      width: 100%;
+      min-height: 43px;
+      border: 1px solid rgba(23,33,29,0.17);
+      border-radius: 8px;
+      background: #fff;
+      color: var(--ink);
+      padding: 10px 12px;
+    }
+    textarea.field { min-height: 94px; resize: vertical; }
+    .btn {
+      display: inline-flex;
+      min-height: 41px;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      padding: 10px 14px;
+      font-weight: 900;
+      line-height: 1.1;
+    }
+    .btn-primary { background: var(--leaf); color: #fff; }
+    .btn-primary:hover { background: var(--leaf-dark); }
+    .btn-secondary { border-color: var(--line); background: #fff; color: var(--ink); }
+    .btn-danger { background: var(--berry); color: #fff; }
+    .btn-ghost { background: transparent; color: var(--muted); }
+    .btn-ghost.active, .btn-secondary.active { background: var(--soft); color: var(--leaf); }
+    .metric { border-radius: 8px; background: var(--soft); padding: 12px; }
+    .metric span { display: block; color: var(--muted); font-size: 12px; font-weight: 850; }
+    .metric strong { display: block; margin-top: 3px; overflow-wrap: anywhere; font-size: 20px; font-weight: 950; }
+    .progress { display: grid; gap: 7px; }
+    .progress-label { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; font-weight: 900; }
+    .track { height: 10px; overflow: hidden; border-radius: 999px; background: rgba(23,33,29,0.09); }
+    .fill { height: 100%; border-radius: 999px; }
+    .leaf { background: var(--leaf); }
+    .sky { background: var(--sky); }
+    .citrus { background: var(--citrus); }
+    .berry { background: var(--berry); }
+    .badge-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .badge { border-radius: 7px; background: var(--soft); color: var(--leaf); padding: 5px 8px; font-size: 11px; font-weight: 950; }
+    .warning { background: rgba(242,182,64,0.2); color: var(--ink); }
+    .error { background: rgba(188,75,98,0.12); color: var(--berry); }
+    .meal-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-radius: 8px;
+      background: var(--soft);
+      padding: 11px;
+    }
+    .meal-item strong, .food-name { overflow-wrap: anywhere; }
+    .scanner {
+      aspect-ratio: 4 / 3;
+      overflow: hidden;
+      border-radius: 8px;
+      background: #111b16;
+    }
+    .scanner video { width: 100%; height: 100%; object-fit: cover; }
+    .history-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(138px, 1fr)); gap: 10px; }
+    .hide { display: none !important; }
+    .white-screen-guard {
+      margin: 18px auto;
+      width: min(780px, calc(100vw - 24px));
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #fff;
+      padding: 16px;
+      box-shadow: var(--shadow);
+    }
+    @media (min-width: 740px) {
+      .between { flex-direction: row; align-items: center; justify-content: space-between; }
+      .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .split { grid-template-columns: minmax(0, 1.08fr) minmax(310px, 0.92fr); }
+    }
+    @media (min-width: 980px) {
+      .app { padding-bottom: 0; }
+      .desktop-nav { display: flex; }
+      .mobile-nav { display: none; }
+      main { padding-top: 26px; }
+    }
+  </style>
+</head>
+<body>
+  <noscript>
+    <div class="white-screen-guard">
+      JavaScript is required for this web app.
+    </div>
+  </noscript>
+  <div id="app">
+    <div class="white-screen-guard">
+      <h1 class="section-title">Nutrition Tracker is loading</h1>
+      <p class="muted">If this stays here, refresh the page or check that JavaScript is enabled.</p>
+    </div>
+  </div>
+  <script>
+  "use strict";
+
+  const STORE_KEY = "single_file_nutrition_tracker_v2";
+  const MEALS = ["BREAKFAST", "LUNCH", "DINNER", "SNACKS"];
+  const MEAL_LABEL = { BREAKFAST: "Breakfast", LUNCH: "Lunch", DINNER: "Dinner", SNACKS: "Snacks" };
+  const NUTRIENTS = ["caloriesKcal", "proteinG", "carbsG", "fatG", "saturatedFatG", "sugarG", "fibreG", "saltG", "sodiumMg"];
+  const NAV = [
+    ["dashboard", "Today"],
+    ["add", "Add"],
+    ["scan", "Scan"],
+    ["history", "History"],
+    ["profile", "Profile"]
+  ];
+  const BUILT_IN_FOODS = [
+    dbFood("db-chicken-breast-raw", "Chicken breast, raw", "poultry chicken breast raw", 120, 22.5, 0, 2.6, 0.6, 0, 0, 0.13, 50),
+    dbFood("db-chicken-breast-cooked", "Chicken breast, cooked", "poultry chicken breast cooked grilled", 165, 31, 0, 3.6, 1, 0, 0, 0.19, 74),
+    dbFood("db-egg-whole", "Egg, whole", "egg eggs whole raw", 143, 12.6, 0.7, 9.5, 3.1, 0.4, 0, 0.36, 142, 50),
+    dbFood("db-oats-rolled", "Oats, rolled dry", "oat oats porridge rolled dry", 389, 16.9, 66.3, 6.9, 1.2, 0.9, 10.6, 0.02, 2, 40),
+    dbFood("db-rice-white-cooked", "Rice, white cooked", "rice white cooked boiled", 130, 2.7, 28.2, 0.3, 0.1, 0.1, 0.4, 0.01, 1, 150),
+    dbFood("db-rice-brown-cooked", "Rice, brown cooked", "rice brown cooked boiled", 123, 2.7, 25.6, 1, 0.3, 0.2, 1.6, 0.01, 4, 150),
+    dbFood("db-pasta-cooked", "Pasta, cooked", "pasta spaghetti cooked boiled", 158, 5.8, 30.9, 0.9, 0.2, 0.6, 1.8, 0.01, 1, 180),
+    dbFood("db-potato-boiled", "Potato, boiled", "potato potatoes boiled", 87, 1.9, 20.1, 0.1, 0, 0.9, 1.8, 0.01, 4, 180),
+    dbFood("db-sweet-potato-baked", "Sweet potato, baked", "sweet potato baked", 90, 2, 20.7, 0.2, 0.1, 6.5, 3.3, 0.09, 36, 180),
+    dbFood("db-banana", "Banana", "banana fruit", 89, 1.1, 22.8, 0.3, 0.1, 12.2, 2.6, 0.01, 1, 118),
+    dbFood("db-apple", "Apple", "apple fruit raw", 52, 0.3, 13.8, 0.2, 0, 10.4, 2.4, 0, 1, 182),
+    dbFood("db-broccoli", "Broccoli, raw", "broccoli vegetable raw", 34, 2.8, 6.6, 0.4, 0.1, 1.7, 2.6, 0.08, 33, 80),
+    dbFood("db-spinach", "Spinach, raw", "spinach vegetable raw", 23, 2.9, 3.6, 0.4, 0.1, 0.4, 2.2, 0.2, 79, 85),
+    dbFood("db-whole-milk", "Milk, whole", "milk whole dairy", 61, 3.2, 4.8, 3.3, 1.9, 5.1, 0, 0.11, 43, 244),
+    dbFood("db-greek-yogurt-plain", "Greek yogurt, plain 0%", "greek yogurt yoghurt plain nonfat", 59, 10.2, 3.6, 0.4, 0.1, 3.2, 0, 0.09, 36, 170),
+    dbFood("db-cheddar", "Cheddar cheese", "cheddar cheese dairy", 403, 24.9, 1.3, 33.1, 19, 0.5, 0, 1.57, 621, 30),
+    dbFood("db-salmon", "Salmon, raw", "salmon fish raw", 208, 20.4, 0, 13.4, 3.1, 0, 0, 0.15, 59, 120),
+    dbFood("db-tuna-canned-water", "Tuna, canned in water", "tuna canned water fish", 116, 25.5, 0, 0.8, 0.2, 0, 0, 0.84, 336, 100),
+    dbFood("db-beef-mince-10", "Beef mince, 10% fat", "beef mince ground beef 10 fat", 176, 20, 0, 10, 4, 0, 0, 0.18, 72, 125),
+    dbFood("db-lentils-cooked", "Lentils, cooked", "lentils cooked pulses", 116, 9, 20.1, 0.4, 0.1, 1.8, 7.9, 0.01, 2, 198),
+    dbFood("db-chickpeas-cooked", "Chickpeas, cooked", "chickpeas garbanzo cooked pulses", 164, 8.9, 27.4, 2.6, 0.3, 4.8, 7.6, 0.02, 7, 164),
+    dbFood("db-olive-oil", "Olive oil", "olive oil extra virgin", 884, 0, 0, 100, 13.8, 0, 0, 0, 2, 15),
+    dbFood("db-almonds", "Almonds", "almond almonds nuts", 579, 21.2, 21.6, 49.9, 3.8, 4.4, 12.5, 0, 1, 28),
+    dbFood("db-peanut-butter", "Peanut butter", "peanut butter", 588, 25.1, 20, 50.4, 10.5, 9.2, 6, 1.15, 459, 32),
+    dbFood("db-turkey-breast-cooked", "Turkey breast, cooked", "turkey breast cooked poultry", 135, 29, 0, 1.6, 0.5, 0, 0, 0.13, 52, 120),
+    dbFood("db-pork-loin-cooked", "Pork loin, cooked", "pork loin cooked meat", 196, 29.3, 0, 7.9, 2.7, 0, 0, 0.16, 64, 120),
+    dbFood("db-lamb-leg-roasted", "Lamb leg, roasted", "lamb leg roasted meat", 234, 25.6, 0, 14.1, 6.2, 0, 0, 0.17, 67, 120),
+    dbFood("db-ham-sliced", "Ham, sliced", "ham sliced cooked pork", 145, 21, 1.5, 5.5, 1.8, 1.5, 0, 2.7, 1080, 50),
+    dbFood("db-cod-cooked", "Cod, cooked", "cod white fish cooked", 105, 22.8, 0, 0.9, 0.2, 0, 0, 0.23, 90, 140),
+    dbFood("db-haddock-cooked", "Haddock, cooked", "haddock white fish cooked", 90, 20, 0, 0.6, 0.1, 0, 0, 0.22, 86, 140),
+    dbFood("db-prawns-cooked", "Prawns, cooked", "prawns shrimp cooked shellfish", 99, 24, 0.2, 0.3, 0.1, 0, 0, 0.28, 111, 100),
+    dbFood("db-tofu-firm", "Tofu, firm", "tofu soya soy firm", 144, 17.3, 2.8, 8.7, 1.3, 0.6, 2.3, 0.04, 14, 100),
+    dbFood("db-tempeh", "Tempeh", "tempeh soya soy", 192, 20.3, 7.6, 10.8, 2.2, 0, 0, 0.02, 9, 100),
+    dbFood("db-black-beans-cooked", "Black beans, cooked", "black beans cooked pulses", 132, 8.9, 23.7, 0.5, 0.1, 0.3, 8.7, 0.01, 2, 172),
+    dbFood("db-kidney-beans-cooked", "Kidney beans, cooked", "kidney beans cooked pulses", 127, 8.7, 22.8, 0.5, 0.1, 0.3, 6.4, 0.01, 2, 177),
+    dbFood("db-edamame-cooked", "Edamame, cooked", "edamame soy beans cooked", 121, 11.9, 8.9, 5.2, 0.6, 2.2, 5.2, 0.02, 6, 155),
+    dbFood("db-quinoa-cooked", "Quinoa, cooked", "quinoa cooked grain", 120, 4.4, 21.3, 1.9, 0.2, 0.9, 2.8, 0.02, 7, 185),
+    dbFood("db-couscous-cooked", "Couscous, cooked", "couscous cooked grain", 112, 3.8, 23.2, 0.2, 0, 0.1, 1.4, 0.01, 5, 157),
+    dbFood("db-bulgur-cooked", "Bulgur wheat, cooked", "bulgur wheat cooked grain", 83, 3.1, 18.6, 0.2, 0, 0.1, 4.5, 0.01, 5, 182),
+    dbFood("db-barley-cooked", "Barley, pearled cooked", "barley pearled cooked grain", 123, 2.3, 28.2, 0.4, 0.1, 0.3, 3.8, 0.01, 3, 157),
+    dbFood("db-noodles-egg-cooked", "Egg noodles, cooked", "egg noodles cooked pasta", 138, 4.5, 25.2, 2.1, 0.5, 0.4, 1.2, 0.01, 5, 160),
+    dbFood("db-bread-wholemeal", "Bread, wholemeal", "bread wholemeal whole wheat", 247, 13, 41, 4.2, 0.8, 5.7, 7, 1.03, 410, 36),
+    dbFood("db-bread-white", "Bread, white", "bread white sliced", 265, 9, 49, 3.2, 0.7, 5, 2.7, 1.23, 491, 36),
+    dbFood("db-bagel-plain", "Bagel, plain", "bagel plain bread", 250, 10, 48.9, 1.5, 0.3, 5.7, 2.2, 1.1, 439, 95),
+    dbFood("db-tortilla-wheat", "Tortilla wrap, wheat", "tortilla wrap wheat flour", 304, 8.2, 49.4, 8.3, 2.1, 2.6, 3.3, 1.6, 640, 60),
+    dbFood("db-cornflakes", "Cornflakes", "corn flakes breakfast cereal", 357, 7.5, 84, 0.4, 0.1, 8, 3.3, 1.8, 720, 30),
+    dbFood("db-muesli", "Muesli", "muesli breakfast cereal oats fruit", 340, 10, 66, 5.5, 1, 16, 8, 0.05, 20, 45),
+    dbFood("db-granola", "Granola", "granola breakfast cereal", 471, 10, 64, 20, 4, 20, 8, 0.2, 80, 45),
+    dbFood("db-flour-plain", "Flour, plain white", "flour wheat plain white", 364, 10.3, 76.3, 1, 0.2, 0.3, 2.7, 0.01, 2, 100),
+    dbFood("db-orange", "Orange", "orange fruit raw", 47, 0.9, 11.8, 0.1, 0, 9.4, 2.4, 0, 0, 131),
+    dbFood("db-pear", "Pear", "pear fruit raw", 57, 0.4, 15.2, 0.1, 0, 9.8, 3.1, 0, 1, 178),
+    dbFood("db-grapes", "Grapes", "grapes fruit raw", 69, 0.7, 18.1, 0.2, 0.1, 15.5, 0.9, 0.01, 2, 80),
+    dbFood("db-strawberries", "Strawberries", "strawberry strawberries fruit raw", 32, 0.7, 7.7, 0.3, 0, 4.9, 2, 0, 1, 150),
+    dbFood("db-blueberries", "Blueberries", "blueberry blueberries fruit raw", 57, 0.7, 14.5, 0.3, 0, 10, 2.4, 0, 1, 148),
+    dbFood("db-raspberries", "Raspberries", "raspberry raspberries fruit raw", 52, 1.2, 11.9, 0.7, 0, 4.4, 6.5, 0, 1, 123),
+    dbFood("db-mango", "Mango", "mango fruit raw", 60, 0.8, 15, 0.4, 0.1, 13.7, 1.6, 0, 1, 165),
+    dbFood("db-pineapple", "Pineapple", "pineapple fruit raw", 50, 0.5, 13.1, 0.1, 0, 9.9, 1.4, 0, 1, 165),
+    dbFood("db-kiwi", "Kiwi fruit", "kiwi kiwifruit fruit raw", 61, 1.1, 14.7, 0.5, 0, 9, 3, 0.01, 3, 75),
+    dbFood("db-avocado", "Avocado", "avocado fruit raw", 160, 2, 8.5, 14.7, 2.1, 0.7, 6.7, 0.02, 7, 150),
+    dbFood("db-carrot", "Carrot, raw", "carrot carrots vegetable raw", 41, 0.9, 9.6, 0.2, 0, 4.7, 2.8, 0.17, 69, 80),
+    dbFood("db-onion", "Onion, raw", "onion onions vegetable raw", 40, 1.1, 9.3, 0.1, 0, 4.2, 1.7, 0.01, 4, 100),
+    dbFood("db-tomato", "Tomato, raw", "tomato tomatoes vegetable raw", 18, 0.9, 3.9, 0.2, 0, 2.6, 1.2, 0.01, 5, 120),
+    dbFood("db-cucumber", "Cucumber, raw", "cucumber vegetable raw", 15, 0.7, 3.6, 0.1, 0, 1.7, 0.5, 0, 2, 100),
+    dbFood("db-red-pepper", "Red pepper, raw", "red pepper bell pepper capsicum raw", 31, 1, 6, 0.3, 0, 4.2, 2.1, 0.01, 4, 90),
+    dbFood("db-lettuce", "Lettuce, romaine", "lettuce romaine salad raw", 17, 1.2, 3.3, 0.3, 0, 1.2, 2.1, 0.02, 8, 85),
+    dbFood("db-peas", "Peas, cooked", "peas green cooked vegetable", 84, 5.4, 15.6, 0.2, 0, 5.9, 5.5, 0.01, 5, 80),
+    dbFood("db-sweetcorn", "Sweetcorn, cooked", "sweetcorn corn cooked vegetable", 96, 3.4, 21, 1.5, 0.2, 4.5, 2.4, 0.04, 15, 100),
+    dbFood("db-mushrooms", "Mushrooms, raw", "mushroom mushrooms raw", 22, 3.1, 3.3, 0.3, 0.1, 2, 1, 0.01, 5, 70),
+    dbFood("db-cauliflower", "Cauliflower, raw", "cauliflower vegetable raw", 25, 1.9, 5, 0.3, 0.1, 1.9, 2, 0.08, 30, 100),
+    dbFood("db-cabbage", "Cabbage, raw", "cabbage vegetable raw", 25, 1.3, 5.8, 0.1, 0, 3.2, 2.5, 0.05, 18, 90),
+    dbFood("db-courgette", "Courgette, raw", "courgette zucchini vegetable raw", 17, 1.2, 3.1, 0.3, 0.1, 2.5, 1, 0.02, 8, 100),
+    dbFood("db-semi-skimmed-milk", "Milk, semi-skimmed", "milk semi skimmed dairy", 50, 3.4, 4.8, 1.8, 1.1, 5, 0, 0.11, 44, 244),
+    dbFood("db-skimmed-milk", "Milk, skimmed", "milk skimmed dairy", 34, 3.4, 5, 0.1, 0.1, 5, 0, 0.11, 44, 244),
+    dbFood("db-yogurt-plain-whole", "Yogurt, plain whole milk", "yogurt yoghurt plain whole milk", 61, 3.5, 4.7, 3.3, 2.1, 4.7, 0, 0.12, 46, 170),
+    dbFood("db-cottage-cheese", "Cottage cheese", "cottage cheese dairy", 98, 11.1, 3.4, 4.3, 1.7, 2.7, 0, 0.91, 364, 113),
+    dbFood("db-mozzarella", "Mozzarella cheese", "mozzarella cheese dairy", 280, 28, 3.1, 17, 10.9, 1.2, 0, 1.57, 627, 30),
+    dbFood("db-butter", "Butter", "butter dairy", 717, 0.9, 0.1, 81.1, 51.4, 0.1, 0, 0.03, 11, 10),
+    dbFood("db-double-cream", "Double cream", "double cream dairy", 467, 1.9, 2.7, 50, 31, 2.7, 0, 0.08, 31, 30),
+    dbFood("db-sunflower-oil", "Sunflower oil", "sunflower oil cooking oil", 884, 0, 0, 100, 10.3, 0, 0, 0, 0, 15),
+    dbFood("db-coconut-oil", "Coconut oil", "coconut oil cooking oil", 892, 0, 0, 99.1, 82.5, 0, 0, 0, 0, 15),
+    dbFood("db-walnuts", "Walnuts", "walnut walnuts nuts", 654, 15.2, 13.7, 65.2, 6.1, 2.6, 6.7, 0.01, 2, 28),
+    dbFood("db-cashews", "Cashews", "cashew cashews nuts", 553, 18.2, 30.2, 43.9, 7.8, 5.9, 3.3, 0.03, 12, 28),
+    dbFood("db-pumpkin-seeds", "Pumpkin seeds", "pumpkin seeds", 559, 30.2, 10.7, 49.1, 8.7, 1.4, 6, 0.02, 7, 28),
+    dbFood("db-chia-seeds", "Chia seeds", "chia seeds", 486, 16.5, 42.1, 30.7, 3.3, 0, 34.4, 0.04, 16, 15),
+    dbFood("db-hummus", "Hummus", "hummus chickpea dip", 166, 7.9, 14.3, 9.6, 1.4, 0.3, 6, 0.95, 379, 50),
+    dbFood("db-honey", "Honey", "honey sweetener", 304, 0.3, 82.4, 0, 0, 82.1, 0.2, 0.01, 4, 21),
+    dbFood("db-sugar-white", "Sugar, white", "sugar white granulated", 387, 0, 100, 0, 0, 100, 0, 0, 1, 4),
+    dbFood("db-jam", "Jam", "jam fruit preserve", 278, 0.4, 68.9, 0.1, 0, 48.5, 1, 0.08, 30, 20),
+    dbFood("db-dark-chocolate-70", "Dark chocolate, 70%", "dark chocolate 70 cocoa", 598, 7.8, 45.9, 42.6, 24.5, 24, 10.9, 0.05, 20, 25),
+    dbFood("db-orange-juice", "Orange juice", "orange juice drink", 45, 0.7, 10.4, 0.2, 0, 8.4, 0.2, 0, 1, 250)
+  ];
+
+  const app = document.getElementById("app");
+  let state = loadState();
+  let page = location.hash.replace("#", "") || "dashboard";
+  let cameraStream = null;
+  let scanning = false;
+  let ui = {
+    searchText: "",
+    searchFilter: "all",
+    searchResults: [],
+    searchWarnings: [],
+    selectedFood: null,
+    detailFood: null,
+    scanFood: null,
+    scanMessage: "Ready",
+    scannedBarcode: "",
+    loading: false
+  };
+
+  window.addEventListener("hashchange", () => {
+    stopCamera();
+    page = location.hash.replace("#", "") || "dashboard";
+    render();
+  });
+  window.addEventListener("error", (event) => {
+    app.innerHTML = errorBox("The app hit a browser error.", event.message || "Unknown error");
+  });
+  document.addEventListener("click", onClick);
+  document.addEventListener("submit", onSubmit);
+  document.addEventListener("change", onChange);
+  render();
+
+  function defaultState() {
+    return {
+      user: null,
+      activeDate: today(),
+      historyEnd: today(),
+      profile: {
+        displayName: "",
+        calories: 2200,
+        protein: 150,
+        carbs: 240,
+        fat: 70,
+        goal: "MAINTAIN",
+        age: "",
+        sex: "",
+        height: "",
+        weight: "",
+        activity: "MODERATE",
+        usdaKey: ""
+      },
+      pendingBarcode: "",
+      foods: {},
+      customFoods: [],
+      favourites: [],
+      recent: [],
+      logs: {},
+      barcodeCache: {}
+    };
+  }
+
+  function loadState() {
+    try {
+      const loaded = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
+      return withBuiltInDatabase(Object.assign(defaultState(), loaded, {
+        profile: Object.assign(defaultState().profile, loaded.profile || {})
+      }));
+    } catch {
+      return withBuiltInDatabase(defaultState());
+    }
+  }
+
+  function withBuiltInDatabase(appState) {
+    appState.foods ||= {};
+    for (const food of BUILT_IN_FOODS) {
+      appState.foods[food.id] = Object.assign({}, food, appState.foods[food.id] || {});
+    }
+    appState.databaseVersion = 1;
+    return appState;
+  }
+
+  function saveState() {
+    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+  }
+
+  function render() {
+    try {
+      if (!state.user) {
+        app.innerHTML = authView();
+        return;
+      }
+      app.innerHTML = `
+        <div class="app">
+          <header class="topbar">
+            <div class="topbar-inner">
+              <div class="brand"><span class="mark">NT</span><span>Nutrition Tracker</span></div>
+              <nav class="desktop-nav">${navButtons()}</nav>
+              <button class="btn btn-secondary" data-action="logout">Log out</button>
+            </div>
+          </header>
+          <main>${routeView()}</main>
+          <nav class="mobile-nav">${navButtons(true)}</nav>
+        </div>
+      `;
+    } catch (error) {
+      app.innerHTML = errorBox("The app could not render.", error.message);
+    }
+  }
+
+  function authView() {
+    return `
+      <main class="auth">
+        <form class="surface panel stack" data-form="auth" style="width:min(460px, 100%);">
+          <div>
+            <div class="brand"><span class="mark">NT</span><span>Nutrition Tracker</span></div>
+            <h1 class="title" style="margin-top:18px;">Track nutrition from real food data</h1>
+            <p class="muted">This is a single-file web app for GitHub Pages. Your logs are saved in this browser.</p>
+          </div>
+          <label><span class="label">Email</span><input class="field" name="email" type="email" required></label>
+          <label><span class="label">Name</span><input class="field" name="name"></label>
+          <button class="btn btn-primary" type="submit">Start tracking</button>
+          <p class="tiny">Open Food Facts is used for branded foods and barcode lookup. USDA generic food search can be enabled in Profile with a free API key.</p>
+        </form>
+      </main>
+    `;
+  }
+
+  function routeView() {
+    if (page === "add") return addView();
+    if (page === "scan") return scanView();
+    if (page === "history") return historyView();
+    if (page === "profile") return profileView();
+    if (page === "custom") return customView();
+    return dashboardView();
+  }
+
+  function navButtons(mobile) {
+    return NAV.map(([id, label]) => `<button class="${page === id ? "active " : ""}${mobile ? "" : "btn btn-ghost"}" data-nav="${id}" type="button">${label}</button>`).join("");
+  }
+
+  function dashboardView() {
+    const date = state.activeDate || today();
+    const summary = dailySummary(date);
+    const totals = summary.totals;
+    return `
+      <div class="stack">
+        <section class="between">
+          <div>
+            <h1 class="title">Daily dashboard</h1>
+            <p class="muted">${esc(date)}</p>
+          </div>
+          <div class="row">
+            <button class="btn btn-secondary" data-action="shift-date" data-days="-1">Previous</button>
+            <input class="field" style="width:160px" type="date" data-field="active-date" value="${esc(date)}">
+            <button class="btn btn-secondary" data-action="shift-date" data-days="1">Next</button>
+          </div>
+        </section>
+        <section class="split">
+          <div class="surface panel stack">
+            <div>
+              <span class="label">Calories consumed</span>
+              <strong style="font-size:48px;line-height:1">${round(totals.caloriesKcal)}</strong>
+              <span class="muted" style="margin-left:8px;font-weight:850">${round(state.profile.calories - totals.caloriesKcal)} remaining</span>
+            </div>
+            ${progress("Calories", totals.caloriesKcal, state.profile.calories, "kcal", "leaf")}
+          </div>
+          <div class="surface panel stack">
+            ${progress("Protein", totals.proteinG, state.profile.protein, "g", "sky")}
+            ${progress("Carbs", totals.carbsG, state.profile.carbs, "g", "citrus")}
+            ${progress("Fat", totals.fatG, state.profile.fat, "g", "berry")}
+          </div>
+        </section>
+        <section class="surface panel">
+          <h2 class="section-title">Database</h2>
+          <p class="muted">This single file includes a built-in starter database of ${BUILT_IN_FOODS.length} common foods. Your logs, custom foods, favourites, barcode cache, and imported products are saved in this browser with local storage.</p>
+        </section>
+        <section class="grid-2">
+          ${MEALS.map(meal => mealCard(date, meal, summary.meals[meal])).join("")}
+        </section>
+        <section class="surface panel">
+          <h2 class="section-title">Daily nutrient summary</h2>
+          <div class="grid-4" style="margin-top:12px">
+            ${metric("Saturated fat", totals.saturatedFatG, "g")}
+            ${metric("Sugar", totals.sugarG, "g")}
+            ${metric("Fibre", totals.fibreG, "g")}
+            ${metric("Salt", totals.saltG, "g")}
+            ${metric("Sodium", totals.sodiumMg, "mg")}
+          </div>
+        </section>
+      </div>
+    `;
+  }
+
+  function mealCard(date, meal, items) {
+    const totals = totalItems(items);
+    return `
+      <article class="surface panel">
+        <div class="between">
+          <div><h2 class="section-title">${MEAL_LABEL[meal]}</h2><p class="tiny">${fmt(totals.caloriesKcal, " kcal")}</p></div>
+          <button class="btn btn-secondary" data-nav="add">Add food</button>
+        </div>
+        <div class="stack" style="margin-top:12px">
+          ${items.length ? items.map(item => `
+            <div class="meal-item">
+              <div>
+                <strong>${esc(item.food.displayName)}</strong>
+                <div class="tiny">${esc(amountLabel(item))} - ${fmt(item.nutrients.caloriesKcal, " kcal")}</div>
+              </div>
+              <button class="btn btn-danger" data-action="delete-log" data-date="${esc(date)}" data-meal="${meal}" data-id="${esc(item.id)}">Delete</button>
+            </div>
+          `).join("") : `<p class="muted">No foods logged.</p>`}
+        </div>
+      </article>
+    `;
+  }
+
+  function addView() {
+    return `
+      <div class="stack">
+        <section class="between">
+          <div><h1 class="title">Add food</h1><p class="muted">Search Open Food Facts, optional USDA, recent foods, favourites, and custom foods.</p></div>
+          <div class="row">
+            <button class="btn btn-secondary" data-nav="scan">Scan barcode</button>
+            <button class="btn btn-primary" data-nav="custom">Custom food</button>
+          </div>
+        </section>
+        <section class="surface panel">
+          <form class="stack" data-form="search">
+            <div class="grid-2">
+              <label><span class="label">Search food</span><input class="field" name="q" value="${esc(ui.searchText)}" placeholder="oats, yoghurt, rice, chicken breast"></label>
+              <label><span class="label">Filter</span><select class="field" name="filter">
+                ${opt("all", "All", ui.searchFilter)}
+                ${opt("branded", "Branded products", ui.searchFilter)}
+                ${opt("raw", "Generic/raw foods", ui.searchFilter)}
+                ${opt("recent", "Recent", ui.searchFilter)}
+                ${opt("favourites", "Favourites", ui.searchFilter)}
+              </select></label>
+            </div>
+            <button class="btn btn-primary" type="submit">${ui.loading ? "Searching..." : "Search real databases"}</button>
+          </form>
+          ${warningBadges(ui.searchWarnings)}
+        </section>
+        <section class="stack">
+          ${ui.searchResults.length ? ui.searchResults.map(foodCard).join("") : `<div class="surface panel muted">Results will appear here. This app does not claim to have all food data locally.</div>`}
+        </section>
+      </div>
+    `;
+  }
+
+  function foodCard(food) {
+    const n = food.nutrientsPer100g || {};
+    return `
+      <article class="surface panel stack">
+        <div class="between">
+          <div>
+            <div class="badge-row"><span class="badge">${esc(food.kind)}</span><span class="badge">${esc(food.source)}</span></div>
+            <h3 class="food-name" style="margin:8px 0 4px;font-size:20px">${esc(food.displayName)}</h3>
+            <p class="tiny">${esc([food.brandName, food.servingSizeText, food.barcode].filter(Boolean).join(" - ") || "Serving details missing")}</p>
+          </div>
+          <div class="row">
+            <button class="btn btn-secondary" data-action="favourite" data-food="${esc(food.id)}">${state.favourites.includes(food.id) ? "Saved" : "Favourite"}</button>
+            <button class="btn btn-secondary" data-action="details" data-food="${esc(food.id)}">Details</button>
+            <button class="btn btn-primary" data-action="select-food" data-food="${esc(food.id)}">Log</button>
+          </div>
+        </div>
+        <div class="grid-4">
+          ${metric("Calories", n.caloriesKcal, "kcal")}
+          ${metric("Protein", n.proteinG, "g")}
+          ${metric("Carbs", n.carbsG, "g")}
+          ${metric("Fat", n.fatG, "g")}
+        </div>
+        ${warningBadges(food.warnings)}
+        ${ui.detailFood === food.id ? detailsPanel(food) : ""}
+        ${ui.selectedFood === food.id ? logForm(food.id) : ""}
+      </article>
+    `;
+  }
+
+  function detailsPanel(food) {
+    const n = food.nutrientsPer100g || {};
+    return `
+      <div class="surface panel" style="box-shadow:none;background:#fff">
+        <h3 class="section-title">Nutrition details</h3>
+        <p class="tiny">Per-100g data is preferred for calculations when grams are known.</p>
+        ${food.databaseNote ? `<p class="tiny">${esc(food.databaseNote)}</p>` : ""}
+        <div class="grid-4">
+          ${metric("Saturated fat", n.saturatedFatG, "g")}
+          ${metric("Sugar", n.sugarG, "g")}
+          ${metric("Fibre", n.fibreG, "g")}
+          ${metric("Salt", n.saltG, "g")}
+          ${metric("Sodium", n.sodiumMg, "mg")}
+        </div>
+      </div>
+    `;
+  }
+
+  function logForm(foodId) {
+    return `
+      <form class="surface panel stack" style="box-shadow:none;background:#fff" data-form="log" data-food="${esc(foodId)}">
+        <div class="grid-4">
+          <label><span class="label">Meal</span><select class="field" name="meal">${MEALS.map(m => `<option value="${m}">${MEAL_LABEL[m]}</option>`).join("")}</select></label>
+          <label><span class="label">Date</span><input class="field" type="date" name="date" value="${esc(state.activeDate || today())}"></label>
+          <label><span class="label">Amount</span><input class="field" type="number" name="quantity" min="0.1" step="0.1" value="100" required></label>
+          <label><span class="label">Unit</span><select class="field" name="unit">
+            <option value="GRAMS">grams</option>
+            <option value="SERVING">serving</option>
+            <option value="PORTION">portion</option>
+            <option value="WHOLE_PACK">whole pack</option>
+            <option value="CUSTOM_GRAMS">custom grams</option>
+          </select></label>
+        </div>
+        <label><span class="label">Custom grams, if needed</span><input class="field" name="customGrams" type="number" min="0" step="0.1"></label>
+        <button class="btn btn-primary" type="submit">Log food</button>
+      </form>
+    `;
+  }
+
+  function scanView() {
+    return `
+      <div class="split">
+        <section class="surface panel stack">
+          <div><h1 class="title">Barcode scanner</h1><p class="muted">${esc(ui.scanMessage)}</p><p class="tiny">Scanner purpose: read the barcode, fetch nutrient data from Open Food Facts, save the result into this app's browser database, then let you log the food.</p></div>
+          <div class="scanner"><video id="camera" muted playsinline></video></div>
+          <div class="row">
+            <button class="btn btn-primary" data-action="start-camera">Start camera</button>
+            <button class="btn btn-secondary" data-action="stop-camera">Stop</button>
+          </div>
+          <form class="grid-2" data-form="barcode">
+            <label><span class="label">Manual barcode</span><input class="field" name="barcode" inputmode="numeric" placeholder="5000159484695"></label>
+            <button class="btn btn-secondary" type="submit" style="align-self:end">Lookup</button>
+          </form>
+          <p class="tiny">Camera scanning requires HTTPS or localhost. GitHub Pages uses HTTPS.</p>
+        </section>
+        <section class="surface panel stack">
+          ${
+            ui.scanFood
+              ? `<div class="metric"><span>Barcode nutrient data imported</span><strong>${esc(ui.scanFood.displayName)}</strong><p class="tiny">This product has been saved into the browser database and can be logged immediately.</p></div>${foodCard(ui.scanFood)}`
+              : `<p class="muted">Scan a barcode to gather packaged-product nutrient data from Open Food Facts. If it is missing, create a custom food and keep the barcode attached.</p>${
+                  ui.scannedBarcode
+                    ? `<div class="metric"><span>Scanned barcode</span><strong>${esc(ui.scannedBarcode)}</strong><p class="tiny">No complete nutrient record was found. Add the label values manually and the barcode will be saved with the food.</p></div>`
+                    : ""
+                }<button class="btn btn-primary" data-action="custom-from-barcode" data-barcode="${esc(ui.scannedBarcode)}">Create custom food</button>`
+          }
+        </section>
+      </div>
+    `;
+  }
+
+  function customView() {
+    const pendingBarcode = state.pendingBarcode || "";
+    return `
+      <div class="stack">
+        <section><h1 class="title">Custom food</h1><p class="muted">Create foods when barcode or database data is missing.</p></section>
+        <form class="surface panel stack" data-form="custom">
+          <div class="grid-2">
+            <label><span class="label">Food name</span><input class="field" name="name" required></label>
+            <label><span class="label">Brand</span><input class="field" name="brand"></label>
+            <label><span class="label">Barcode</span><input class="field" name="barcode" inputmode="numeric" value="${esc(pendingBarcode)}"></label>
+            <label><span class="label">Serving size text</span><input class="field" name="servingText" placeholder="30 g"></label>
+            <label><span class="label">Serving grams</span><input class="field" type="number" name="servingGrams" min="0" step="0.1"></label>
+            <label><span class="label">Pack grams</span><input class="field" type="number" name="packGrams" min="0" step="0.1"></label>
+          </div>
+          <div class="grid-4">
+            ${nutrientField("caloriesKcal", "Calories per 100g", "kcal")}
+            ${nutrientField("proteinG", "Protein per 100g", "g")}
+            ${nutrientField("carbsG", "Carbs per 100g", "g")}
+            ${nutrientField("fatG", "Fat per 100g", "g")}
+            ${nutrientField("saturatedFatG", "Saturated fat per 100g", "g")}
+            ${nutrientField("sugarG", "Sugar per 100g", "g")}
+            ${nutrientField("fibreG", "Fibre per 100g", "g")}
+            ${nutrientField("saltG", "Salt per 100g", "g")}
+          </div>
+          <label><span class="label">Notes</span><textarea class="field" name="notes"></textarea></label>
+          <button class="btn btn-primary" type="submit">Save custom food</button>
+        </form>
+      </div>
+    `;
+  }
+
+  function historyView() {
+    const end = parseDate(state.historyEnd || today());
+    const days = Array.from({ length: 7 }, (_, i) => addDays(end, i - 6));
+    const summaries = days.map(d => ({ date: iso(d), totals: dailySummary(iso(d)).totals }));
+    const weekTotal = summaries.reduce((acc, day) => addNutrients(acc, day.totals), emptyNutrients());
+    const avg = scaleNutrients(weekTotal, 1 / 7);
+    return `
+      <div class="stack">
+        <section class="between">
+          <div><h1 class="title">History</h1><p class="muted">Open previous days, edit logs, and view weekly averages.</p></div>
+          <div class="row">
+            <input class="field" style="width:160px" type="date" data-field="history-end" value="${esc(iso(end))}">
+            <button class="btn btn-secondary" data-action="copy-yesterday">Copy yesterday</button>
+          </div>
+        </section>
+        <section class="surface panel stack">
+          <h2 class="section-title">Weekly average</h2>
+          ${progress("Calories", avg.caloriesKcal, state.profile.calories, "kcal", "leaf")}
+          ${progress("Protein", avg.proteinG, state.profile.protein, "g", "sky")}
+          ${progress("Carbs", avg.carbsG, state.profile.carbs, "g", "citrus")}
+          ${progress("Fat", avg.fatG, state.profile.fat, "g", "berry")}
+        </section>
+        <section class="history-grid">
+          ${summaries.map(day => `
+            <article class="surface panel">
+              <strong>${esc(day.date)}</strong>
+              <p style="margin:8px 0 0;color:var(--leaf);font-size:30px;font-weight:950">${round(day.totals.caloriesKcal)}</p>
+              <p class="tiny">kcal</p>
+              <p class="tiny">P ${round(day.totals.proteinG)}g - C ${round(day.totals.carbsG)}g - F ${round(day.totals.fatG)}g</p>
+              <button class="btn btn-secondary" data-action="open-date" data-date="${esc(day.date)}">Open</button>
+            </article>
+          `).join("")}
+        </section>
+      </div>
+    `;
+  }
+
+  function profileView() {
+    const p = state.profile;
+    const estimate = estimateTargets(p);
+    return `
+      <div class="split">
+        <form class="surface panel stack" data-form="profile">
+          <div><h1 class="title">Profile</h1><p class="muted">Set daily calorie and macro targets.</p></div>
+          <div class="grid-2">
+            <label><span class="label">Display name</span><input class="field" name="displayName" value="${esc(p.displayName)}"></label>
+            <label><span class="label">Goal</span><select class="field" name="goal">${opt("LOSE", "Lose weight", p.goal)}${opt("MAINTAIN", "Maintain weight", p.goal)}${opt("GAIN", "Gain weight", p.goal)}${opt("CUSTOM", "Custom", p.goal)}</select></label>
+            <label><span class="label">Calories</span><input class="field" type="number" name="calories" value="${esc(p.calories)}"></label>
+            <label><span class="label">Protein target (g)</span><input class="field" type="number" name="protein" value="${esc(p.protein)}"></label>
+            <label><span class="label">Carbs target (g)</span><input class="field" type="number" name="carbs" value="${esc(p.carbs)}"></label>
+            <label><span class="label">Fat target (g)</span><input class="field" type="number" name="fat" value="${esc(p.fat)}"></label>
+          </div>
+          <button class="btn btn-primary" type="submit">Save profile</button>
+        </form>
+        <form class="surface panel stack" data-form="calculator">
+          <h2 class="section-title">Goal calculator</h2>
+          <div class="grid-2">
+            <label><span class="label">Age</span><input class="field" type="number" name="age" value="${esc(p.age)}"></label>
+            <label><span class="label">Sex</span><select class="field" name="sex">${opt("", "Select", p.sex)}${opt("FEMALE", "Female", p.sex)}${opt("MALE", "Male", p.sex)}</select></label>
+            <label><span class="label">Height (cm)</span><input class="field" type="number" name="height" value="${esc(p.height)}"></label>
+            <label><span class="label">Weight (kg)</span><input class="field" type="number" name="weight" value="${esc(p.weight)}"></label>
+            <label><span class="label">Activity</span><select class="field" name="activity">${opt("SEDENTARY", "Sedentary", p.activity)}${opt("LIGHT", "Light", p.activity)}${opt("MODERATE", "Moderate", p.activity)}${opt("VERY_ACTIVE", "Very active", p.activity)}${opt("ATHLETE", "Athlete", p.activity)}</select></label>
+            <label><span class="label">USDA API key</span><input class="field" name="usdaKey" value="${esc(p.usdaKey)}"></label>
+          </div>
+          <div class="metric">
+            <span>Included browser database</span>
+            <strong>${Object.keys(state.foods).length} foods</strong>
+            <p class="tiny">${BUILT_IN_FOODS.length} built in, plus custom foods and products cached from searches. Data stays in this browser unless you clear site data.</p>
+          </div>
+          <div class="metric">
+            <span>Mifflin-St Jeor estimate</span>
+            <strong>${estimate ? `${estimate.calories} kcal` : "Enter age, sex, height, weight"}</strong>
+            ${estimate ? `<p class="tiny">${estimate.protein}g protein - ${estimate.carbs}g carbs - ${estimate.fat}g fat. Estimate only, not medical advice.</p>` : ""}
+          </div>
+          <div class="row">
+            <button class="btn btn-secondary" type="submit">Save calculator</button>
+            <button class="btn btn-primary" data-action="apply-estimate" ${estimate ? "" : "disabled"} type="button">Apply estimate</button>
+          </div>
+        </form>
+      </div>
+    `;
+  }
+
+  async function onSubmit(event) {
+    const form = event.target.closest("form");
+    if (!form) return;
+    event.preventDefault();
+    const type = form.dataset.form;
+    if (type === "auth") return submitAuth(form);
+    if (type === "search") return searchFoods(form);
+    if (type === "log") return submitLog(form);
+    if (type === "barcode") return lookupBarcode(new FormData(form).get("barcode"));
+    if (type === "custom") return submitCustom(form);
+    if (type === "profile") return submitProfile(form);
+    if (type === "calculator") return submitCalculator(form);
+  }
+
+  function onClick(event) {
+    const nav = event.target.closest("[data-nav]");
+    if (nav) return go(nav.dataset.nav);
+    const el = event.target.closest("[data-action]");
+    if (!el) return;
+    const action = el.dataset.action;
+    if (action === "logout") { state.user = null; saveState(); render(); }
+    if (action === "shift-date") { state.activeDate = iso(addDays(parseDate(state.activeDate), Number(el.dataset.days))); saveState(); render(); }
+    if (action === "delete-log") deleteLog(el.dataset.date, el.dataset.meal, el.dataset.id);
+    if (action === "select-food") { ui.selectedFood = el.dataset.food; render(); }
+    if (action === "details") { ui.detailFood = ui.detailFood === el.dataset.food ? null : el.dataset.food; render(); }
+    if (action === "favourite") toggleFavourite(el.dataset.food);
+    if (action === "start-camera") startCamera();
+    if (action === "stop-camera") { stopCamera(); ui.scanMessage = "Stopped"; render(); }
+    if (action === "custom-from-barcode") {
+      state.pendingBarcode = el.dataset.barcode || ui.scannedBarcode || "";
+      saveState();
+      go("custom");
+    }
+    if (action === "copy-yesterday") copyYesterday();
+    if (action === "open-date") { state.activeDate = el.dataset.date; saveState(); go("dashboard"); }
+    if (action === "apply-estimate") applyEstimate();
+  }
+
+  function onChange(event) {
+    if (event.target.dataset.field === "active-date") { state.activeDate = event.target.value || today(); saveState(); render(); }
+    if (event.target.dataset.field === "history-end") { state.historyEnd = event.target.value || today(); saveState(); render(); }
+  }
+
+  function submitAuth(form) {
+    const data = new FormData(form);
+    state.user = { email: String(data.get("email") || ""), name: String(data.get("name") || "") };
+    if (!state.profile.displayName) state.profile.displayName = state.user.name;
+    saveState();
+    render();
+  }
+
+  async function searchFoods(form) {
+    const data = new FormData(form);
+    ui.searchText = String(data.get("q") || "").trim();
+    ui.searchFilter = String(data.get("filter") || "all");
+    ui.searchWarnings = [];
+    ui.searchResults = [];
+    ui.loading = true;
+    render();
+    const results = [];
+    const warnings = [];
+    try {
+      results.push(...localSearch(ui.searchText, ui.searchFilter));
+      if (!["recent", "favourites"].includes(ui.searchFilter) && ui.searchText.length >= 2) {
+        if (ui.searchFilter !== "raw") {
+          const off = await openFoodFactsSearch(ui.searchText);
+          results.push(...off.foods);
+          warnings.push(...off.warnings);
+        }
+        if (ui.searchFilter !== "branded") {
+          const usda = await usdaSearch(ui.searchText);
+          results.push(...usda.foods);
+          warnings.push(...usda.warnings);
+        }
+      }
+      ui.searchResults = uniqueFoods(results).slice(0, 30);
+      ui.searchResults.forEach(cacheFood);
+      ui.searchWarnings = warnings;
+      saveState();
+    } catch (error) {
+      ui.searchWarnings = [error.message || "Search failed"];
+    } finally {
+      ui.loading = false;
+      render();
+    }
+  }
+
+  async function openFoodFactsSearch(query) {
+    const url = new URL("https://world.openfoodfacts.org/cgi/search.pl");
+    url.searchParams.set("search_terms", query);
+    url.searchParams.set("search_simple", "1");
+    url.searchParams.set("action", "process");
+    url.searchParams.set("json", "1");
+    url.searchParams.set("page_size", "25");
+    url.searchParams.set("fields", offFields());
+    try {
+      const data = await fetchJson(url);
+      return { foods: (data.products || []).map(normalizeOff), warnings: [] };
+    } catch {
+      return { foods: [], warnings: ["Open Food Facts unavailable"] };
+    }
+  }
+
+  async function lookupBarcode(raw) {
+    const barcode = String(raw || "").trim();
+    if (!/^[0-9]{6,14}$/.test(barcode)) { ui.scanMessage = "Invalid barcode"; render(); return; }
+    ui.scannedBarcode = barcode;
+    if (state.barcodeCache[barcode]?.foodId && state.foods[state.barcodeCache[barcode].foodId]) {
+      ui.scanFood = state.foods[state.barcodeCache[barcode].foodId];
+      ui.scanMessage = "Found in local cache";
+      render();
+      return;
+    }
+    ui.scanMessage = "Checking Open Food Facts";
+    render();
+    const url = new URL(`https://world.openfoodfacts.org/api/v2/product/${barcode}.json`);
+    url.searchParams.set("fields", offFields());
+    try {
+      const data = await fetchJson(url);
+      if (data.status !== 1 || !data.product) {
+        state.barcodeCache[barcode] = { status: "NOT_FOUND", checkedAt: new Date().toISOString() };
+        state.pendingBarcode = barcode;
+        ui.scanFood = null;
+        ui.scanMessage = "Barcode not found. Add it as a custom food.";
+      } else {
+        const food = normalizeOff(Object.assign({}, data.product, { code: barcode }));
+        cacheFood(food);
+        state.barcodeCache[barcode] = { status: "FOUND", foodId: food.id, checkedAt: new Date().toISOString() };
+        state.pendingBarcode = "";
+        ui.scanFood = food;
+        ui.scanMessage = "Found in Open Food Facts";
+      }
+      saveState();
+      render();
+    } catch {
+      state.pendingBarcode = barcode;
+      ui.scanMessage = "Open Food Facts unavailable";
+      render();
+    }
+  }
+
+  async function usdaSearch(query) {
+    if (!state.profile.usdaKey) {
+      return { foods: [], warnings: ui.searchFilter === "raw" ? ["Add a USDA API key in Profile for generic/raw foods."] : [] };
+    }
+    const url = new URL("https://api.nal.usda.gov/fdc/v1/foods/search");
+    url.searchParams.set("api_key", state.profile.usdaKey);
+    url.searchParams.set("query", query);
+    url.searchParams.set("pageSize", "25");
+    url.searchParams.set("dataType", "Foundation,SR Legacy");
+    try {
+      const data = await fetchJson(url);
+      return { foods: (data.foods || []).map(normalizeUsda), warnings: [] };
+    } catch {
+      return { foods: [], warnings: ["USDA FoodData Central unavailable"] };
+    }
+  }
+
+  function submitLog(form) {
+    const food = state.foods[form.dataset.food];
+    if (!food) return alert("Food not found.");
+    const data = new FormData(form);
+    const quantity = Number(data.get("quantity"));
+    const unit = String(data.get("unit"));
+    const customGrams = Number(data.get("customGrams"));
+    const date = String(data.get("date") || today());
+    const meal = String(data.get("meal") || "BREAKFAST");
+    try {
+      const nutrients = calculateForQuantity(food, unit, quantity, customGrams);
+      const item = {
+        id: crypto.randomUUID ? crypto.randomUUID() : `log-${Date.now()}`,
+        food,
+        quantity,
+        unit,
+        grams: gramsFor(food, unit, quantity, customGrams),
+        nutrients,
+        createdAt: new Date().toISOString()
+      };
+      state.logs[date] ||= {};
+      state.logs[date][meal] ||= [];
+      state.logs[date][meal].push(item);
+      state.recent = [food.id, ...state.recent.filter(id => id !== food.id)].slice(0, 30);
+      state.activeDate = date;
+      ui.selectedFood = null;
+      saveState();
+      go("dashboard");
+    } catch (error) {
+      alert(error.message || "Could not log food.");
+    }
+  }
+
+  function submitCustom(form) {
+    const data = new FormData(form);
+    const name = String(data.get("name") || "").trim();
+    if (!name) return alert("Food name is required.");
+    const n = {};
+    for (const key of NUTRIENTS) {
+      const value = Number(data.get(key));
+      if (Number.isFinite(value) && value >= 0) n[key] = value;
+    }
+    if (n.caloriesKcal == null) n.caloriesKcal = estimateCalories(n.proteinG, n.carbsG, n.fatG);
+    if (!n.caloriesKcal) return alert("Add calories or macros.");
+    if (unrealistic(n)) return alert("One or more per-100g values look unrealistic.");
+    const brand = String(data.get("brand") || "").trim();
+    const barcode = String(data.get("barcode") || "").trim();
+    const servingGrams = positive(data.get("servingGrams"));
+    const food = {
+      id: `custom-${crypto.randomUUID ? crypto.randomUUID() : Date.now()}`,
+      source: "CUSTOM",
+      sourceId: null,
+      kind: "CUSTOM",
+      barcode: barcode || null,
+      brandName: brand || null,
+      productName: name,
+      genericName: name,
+      displayName: [brand, name].filter(Boolean).join(" "),
+      servingSizeText: String(data.get("servingText") || "").trim() || null,
+      servingSizeGrams: servingGrams,
+      portionSizeGrams: servingGrams,
+      packageSizeGrams: positive(data.get("packGrams")),
+      nutrientsPer100g: n,
+      nutrientsPerServing: {},
+      warnings: warningsFor({ nutrientsPer100g: n, servingSizeGrams }),
+      notes: String(data.get("notes") || "")
+    };
+    state.customFoods.push(food.id);
+    cacheFood(food);
+    if (barcode) state.barcodeCache[barcode] = { status: "FOUND", foodId: food.id };
+    state.pendingBarcode = "";
+    ui.scannedBarcode = "";
+    saveState();
+    ui.searchResults = [food];
+    ui.selectedFood = food.id;
+    go("add");
+  }
+
+  function submitProfile(form) {
+    const data = new FormData(form);
+    state.profile.displayName = String(data.get("displayName") || "");
+    state.profile.goal = String(data.get("goal") || "MAINTAIN");
+    state.profile.calories = Number(data.get("calories")) || 2200;
+    state.profile.protein = Number(data.get("protein")) || 0;
+    state.profile.carbs = Number(data.get("carbs")) || 0;
+    state.profile.fat = Number(data.get("fat")) || 0;
+    saveState();
+    render();
+  }
+
+  function submitCalculator(form) {
+    const data = new FormData(form);
+    state.profile.age = String(data.get("age") || "");
+    state.profile.sex = String(data.get("sex") || "");
+    state.profile.height = String(data.get("height") || "");
+    state.profile.weight = String(data.get("weight") || "");
+    state.profile.activity = String(data.get("activity") || "MODERATE");
+    state.profile.usdaKey = String(data.get("usdaKey") || "");
+    saveState();
+    render();
+  }
+
+  function applyEstimate() {
+    const estimate = estimateTargets(state.profile);
+    if (!estimate) return;
+    state.profile.calories = estimate.calories;
+    state.profile.protein = estimate.protein;
+    state.profile.carbs = estimate.carbs;
+    state.profile.fat = estimate.fat;
+    saveState();
+    render();
+  }
+
+  async function startCamera() {
+    if (!("BarcodeDetector" in window) || !navigator.mediaDevices) {
+      ui.scanMessage = "Camera barcode detection is not available. Use manual lookup.";
+      render();
+      return;
+    }
+    try {
+      cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false });
+      const video = document.getElementById("camera");
+      video.srcObject = cameraStream;
+      await video.play();
+      scanning = true;
+      ui.scanMessage = "Scanning";
+      const detector = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128"] });
+      async function tick() {
+        if (!scanning) return;
+        try {
+          const found = await detector.detect(video);
+          if (found[0]?.rawValue) {
+            const barcode = found[0].rawValue;
+            stopCamera();
+            await lookupBarcode(barcode);
+            return;
+          }
+        } catch {
+          stopCamera();
+          ui.scanMessage = "Camera scanning failed. Use manual lookup.";
+          render();
+          return;
+        }
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    } catch {
+      ui.scanMessage = "Camera permission blocked. Use manual lookup.";
+      render();
+    }
+  }
+
+  function stopCamera() {
+    scanning = false;
+    if (cameraStream) {
+      cameraStream.getTracks().forEach(track => track.stop());
+      cameraStream = null;
+    }
+  }
+
+  function localSearch(query, filter) {
+    let foods = Object.values(state.foods);
+    if (filter === "recent") foods = state.recent.map(id => state.foods[id]).filter(Boolean);
+    if (filter === "favourites") foods = state.favourites.map(id => state.foods[id]).filter(Boolean);
+    if (filter === "raw") foods = foods.filter(food => food.kind === "GENERIC_RAW");
+    if (filter === "branded") foods = foods.filter(food => food.kind === "BRANDED");
+    const q = query.toLowerCase();
+    if (q) foods = foods.filter(food => [food.displayName, food.brandName, food.genericName, food.barcode].filter(Boolean).some(v => String(v).toLowerCase().includes(q)));
+    return foods;
+  }
+
+  function dbFood(id, displayName, keywords, caloriesKcal, proteinG, carbsG, fatG, saturatedFatG, sugarG, fibreG, saltG, sodiumMg, servingSizeGrams) {
+    const food = {
+      id,
+      source: "BUILT_IN_DATABASE",
+      sourceId: id,
+      kind: "GENERIC_RAW",
+      barcode: null,
+      brandName: null,
+      productName: null,
+      genericName: keywords,
+      displayName,
+      servingSizeText: `${servingSizeGrams || 100} g`,
+      servingSizeGrams: servingSizeGrams || 100,
+      portionSizeGrams: servingSizeGrams || 100,
+      packageSizeGrams: null,
+      nutrientsPer100g: { caloriesKcal, proteinG, carbsG, fatG, saturatedFatG, sugarG, fibreG, saltG, sodiumMg },
+      nutrientsPerServing: {},
+      warnings: [],
+      databaseNote: "Built-in generic database. Values are typical per-100g reference values for plain foods; use barcode lookup for branded packaged products and check labels where accuracy matters."
+    };
+    food.warnings = warningsFor(food);
+    return food;
+  }
+
+  function normalizeOff(product) {
+    const nutriments = product.nutriments || {};
+    const barcode = text(product.code);
+    const servingSizeText = text(product.serving_size);
+    const servingSizeGrams = grams(servingSizeText);
+    const n = {
+      caloriesKcal: firstNumber(nutriments["energy-kcal_100g"], kcal(nutriments.energy_100g)),
+      proteinG: number(nutriments.proteins_100g),
+      carbsG: number(nutriments.carbohydrates_100g),
+      fatG: number(nutriments.fat_100g),
+      saturatedFatG: number(nutriments["saturated-fat_100g"]),
+      sugarG: number(nutriments.sugars_100g),
+      fibreG: firstNumber(nutriments.fiber_100g, nutriments.fibre_100g),
+      saltG: number(nutriments.salt_100g),
+      sodiumMg: mg(nutriments.sodium_100g)
+    };
+    const displayName = text(product.product_name_en) || text(product.product_name) || "Unnamed product";
+    const food = {
+      id: `off-${barcode || slug(displayName)}`,
+      source: "OPEN_FOOD_FACTS",
+      sourceId: barcode,
+      kind: "BRANDED",
+      barcode,
+      brandName: text(product.brands),
+      productName: displayName,
+      genericName: text(product.generic_name_en) || text(product.generic_name),
+      displayName,
+      servingSizeText,
+      servingSizeGrams,
+      portionSizeGrams: servingSizeGrams,
+      packageSizeGrams: packGrams(text(product.quantity)),
+      nutrientsPer100g: n,
+      nutrientsPerServing: {
+        caloriesKcal: firstNumber(nutriments["energy-kcal_serving"], kcal(nutriments.energy_serving)),
+        proteinG: number(nutriments.proteins_serving),
+        carbsG: number(nutriments.carbohydrates_serving),
+        fatG: number(nutriments.fat_serving)
+      },
+      warnings: []
+    };
+    food.warnings = warningsFor(food);
+    return food;
+  }
+
+  function normalizeUsda(food) {
+    const nutrients = (food.foodNutrients || []).map(n => ({ name: String(n.nutrientName || n.name || ""), unit: String(n.unitName || "").toUpperCase(), value: number(n.value || n.amount) }));
+    const displayName = title(text(food.description) || "USDA food");
+    const n = {
+      caloriesKcal: findNutrient(nutrients, ["Energy"], ["KCAL"]),
+      proteinG: findNutrient(nutrients, ["Protein"], ["G"]),
+      carbsG: findNutrient(nutrients, ["Carbohydrate, by difference", "Carbohydrate"], ["G"]),
+      fatG: findNutrient(nutrients, ["Total lipid (fat)", "Total fat"], ["G"]),
+      saturatedFatG: findNutrient(nutrients, ["Fatty acids, total saturated"], ["G"]),
+      sugarG: findNutrient(nutrients, ["Total Sugars", "Sugars, total"], ["G"]),
+      fibreG: findNutrient(nutrients, ["Fiber, total dietary"], ["G"]),
+      sodiumMg: findNutrient(nutrients, ["Sodium, Na"], ["MG"])
+    };
+    const item = {
+      id: `usda-${food.fdcId}`,
+      source: "USDA_FDC",
+      sourceId: String(food.fdcId || ""),
+      kind: "GENERIC_RAW",
+      barcode: null,
+      brandName: text(food.brandOwner),
+      productName: null,
+      genericName: displayName,
+      displayName,
+      servingSizeText: "100 g",
+      servingSizeGrams: 100,
+      portionSizeGrams: 100,
+      packageSizeGrams: null,
+      nutrientsPer100g: n,
+      nutrientsPerServing: {},
+      warnings: []
+    };
+    item.warnings = warningsFor(item);
+    return item;
+  }
+
+  function calculateForQuantity(food, unit, quantity, customGrams) {
+    if (!Number.isFinite(quantity) || quantity <= 0) throw new Error("Quantity must be positive.");
+    if (unit === "GRAMS") return fromGrams(food, quantity);
+    if (unit === "CUSTOM_GRAMS") {
+      if (!customGrams || customGrams <= 0) throw new Error("Custom grams are required.");
+      return fromGrams(food, customGrams);
+    }
+    if (unit === "SERVING") {
+      if (food.servingSizeGrams) return fromGrams(food, food.servingSizeGrams * quantity);
+      if (hasNutrients(food.nutrientsPerServing)) return scaleNutrients(food.nutrientsPerServing, quantity);
+      throw new Error("Serving size missing.");
+    }
+    if (unit === "PORTION") {
+      if (!food.portionSizeGrams) throw new Error("Portion size missing.");
+      return fromGrams(food, food.portionSizeGrams * quantity);
+    }
+    if (!food.packageSizeGrams) throw new Error("Pack size missing.");
+    return fromGrams(food, food.packageSizeGrams * quantity);
+  }
+
+  function fromGrams(food, gramAmount) {
+    const result = scaleNutrients(food.nutrientsPer100g || {}, gramAmount / 100);
+    if (!result.caloriesKcal && (result.proteinG || result.carbsG || result.fatG)) result.caloriesKcal = estimateCalories(result.proteinG, result.carbsG, result.fatG);
+    return result;
+  }
+
+  function dailySummary(date) {
+    const log = state.logs[date] || {};
+    const meals = {};
+    for (const meal of MEALS) meals[meal] = log[meal] || [];
+    return { meals, totals: totalItems(Object.values(meals).flat()) };
+  }
+
+  function totalItems(items) {
+    return items.reduce((acc, item) => addNutrients(acc, item.nutrients || item), emptyNutrients());
+  }
+
+  function emptyNutrients() {
+    return NUTRIENTS.reduce((acc, key) => (acc[key] = 0, acc), {});
+  }
+
+  function addNutrients(acc, next) {
+    for (const key of NUTRIENTS) acc[key] = round((acc[key] || 0) + (Number(next[key]) || 0));
+    return acc;
+  }
+
+  function scaleNutrients(nutrients, factor) {
+    const out = emptyNutrients();
+    for (const key of NUTRIENTS) out[key] = round((Number(nutrients[key]) || 0) * factor);
+    if (!out.caloriesKcal && (out.proteinG || out.carbsG || out.fatG)) out.caloriesKcal = estimateCalories(out.proteinG, out.carbsG, out.fatG);
+    return out;
+  }
+
+  function estimateCalories(protein, carbs, fat) {
+    return round((Number(protein) || 0) * 4 + (Number(carbs) || 0) * 4 + (Number(fat) || 0) * 9);
+  }
+
+  function estimateTargets(profile) {
+    const age = Number(profile.age), height = Number(profile.height), weight = Number(profile.weight);
+    if (!age || !height || !weight || !profile.sex) return null;
+    const sexOffset = profile.sex === "MALE" ? 5 : -161;
+    const activity = { SEDENTARY: 1.2, LIGHT: 1.375, MODERATE: 1.55, VERY_ACTIVE: 1.725, ATHLETE: 1.9 }[profile.activity] || 1.55;
+    const goal = { LOSE: -400, MAINTAIN: 0, GAIN: 300, CUSTOM: 0 }[profile.goal] || 0;
+    const calories = Math.max(1200, round((10 * weight + 6.25 * height - 5 * age + sexOffset) * activity + goal));
+    const protein = round(weight * (profile.goal === "LOSE" ? 1.8 : 1.6));
+    const fat = round((calories * 0.28) / 9);
+    const carbs = Math.max(0, round((calories - protein * 4 - fat * 9) / 4));
+    return { calories, protein, carbs, fat };
+  }
+
+  function deleteLog(date, meal, id) {
+    state.logs[date][meal] = (state.logs[date][meal] || []).filter(item => item.id !== id);
+    saveState();
+    render();
+  }
+
+  function copyYesterday() {
+    const target = today();
+    const source = iso(addDays(parseDate(target), -1));
+    const sourceLog = state.logs[source] || {};
+    let count = 0;
+    for (const meal of MEALS) {
+      for (const item of sourceLog[meal] || []) {
+        state.logs[target] ||= {};
+        state.logs[target][meal] ||= [];
+        state.logs[target][meal].push(Object.assign({}, item, { id: makeId("copy") }));
+        count += 1;
+      }
+    }
+    state.activeDate = target;
+    saveState();
+    alert(`Copied ${count} items.`);
+    go("dashboard");
+  }
+
+  function toggleFavourite(foodId) {
+    if (state.favourites.includes(foodId)) state.favourites = state.favourites.filter(id => id !== foodId);
+    else state.favourites.unshift(foodId);
+    saveState();
+    render();
+  }
+
+  function cacheFood(food) {
+    if (food && food.id) state.foods[food.id] = food;
+  }
+
+  function warningBadges(warnings) {
+    if (!warnings || !warnings.length) return "";
+    return `<div class="badge-row" style="margin-top:10px">${warnings.map(w => `<span class="badge warning">${esc(w)}</span>`).join("")}</div>`;
+  }
+
+  function warningsFor(food) {
+    const warnings = [];
+    const n = food.nutrientsPer100g || {};
+    if (!n.caloriesKcal && !(n.proteinG || n.carbsG || n.fatG)) warnings.push("Nutrition data incomplete");
+    if (!food.servingSizeGrams) warnings.push("Serving size missing");
+    if (!n.caloriesKcal && (n.proteinG || n.carbsG || n.fatG)) warnings.push("Calories estimated from macros");
+    if (unrealistic(n)) warnings.push("Suspicious nutrition values");
+    return warnings;
+  }
+
+  function unrealistic(n) {
+    return ["proteinG", "carbsG", "fatG", "saturatedFatG", "sugarG", "fibreG", "saltG"].some(key => Number(n[key]) > 100) || Number(n.caloriesKcal) > 950;
+  }
+
+  function gramsFor(food, unit, quantity, customGrams) {
+    if (unit === "GRAMS") return quantity;
+    if (unit === "CUSTOM_GRAMS") return customGrams || null;
+    if (unit === "SERVING") return food.servingSizeGrams ? food.servingSizeGrams * quantity : null;
+    if (unit === "PORTION") return food.portionSizeGrams ? food.portionSizeGrams * quantity : null;
+    if (unit === "WHOLE_PACK") return food.packageSizeGrams ? food.packageSizeGrams * quantity : null;
+    return null;
+  }
+
+  function amountLabel(item) {
+    const unit = item.unit.toLowerCase().replace("_", " ");
+    return `${item.quantity} ${unit}${item.grams ? ` (${round(item.grams)} g)` : ""}`;
+  }
+
+  function uniqueFoods(foods) {
+    const seen = new Set();
+    return foods.filter(food => food && food.id && !seen.has(food.id) && seen.add(food.id));
+  }
+
+  async function fetchJson(url) {
+    const response = await fetch(url.toString(), { headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error(`Request failed ${response.status}`);
+    return response.json();
+  }
+
+  function offFields() {
+    return ["code","product_name","product_name_en","generic_name","generic_name_en","brands","serving_size","quantity","image_front_small_url","image_url","nutriments"].join(",");
+  }
+
+  function findNutrient(list, names, units) {
+    const found = list.find(n => names.some(name => n.name.toLowerCase() === name.toLowerCase()) && units.includes(n.unit));
+    return found ? found.value : undefined;
+  }
+
+  function firstNumber(...values) {
+    for (const value of values) {
+      const parsed = number(value);
+      if (parsed != null) return parsed;
+    }
+    return undefined;
+  }
+
+  function number(value) {
+    if (value === null || value === undefined || value === "") return undefined;
+    const parsed = typeof value === "number" ? value : Number(String(value).replace(",", "."));
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+
+  function text(value) {
+    if (typeof value !== "string") return null;
+    const trimmed = value.trim();
+    return trimmed || null;
+  }
+
+  function kcal(value) {
+    const kj = number(value);
+    return kj == null ? undefined : round(kj / 4.184);
+  }
+
+  function mg(value) {
+    const gramsValue = number(value);
+    return gramsValue == null ? undefined : round(gramsValue * 1000);
+  }
+
+  function grams(value) {
+    if (!value) return null;
+    const match = String(value).toLowerCase().replace(",", ".").match(/(\d+(?:\.\d+)?)\s*(kg|g|ml|l)\b/);
+    if (!match) return null;
+    const amount = Number(match[1]);
+    if (!Number.isFinite(amount) || amount <= 0) return null;
+    return match[2] === "kg" || match[2] === "l" ? amount * 1000 : amount;
+  }
+
+  function packGrams(value) {
+    if (!value) return null;
+    const normalized = String(value).toLowerCase().replace(",", ".");
+    const match = normalized.match(/(\d+(?:\.\d+)?)\s*x\s*(\d+(?:\.\d+)?)\s*(kg|g|ml|l)\b/);
+    if (match) {
+      const count = Number(match[1]), amount = Number(match[2]);
+      const multiplier = match[3] === "kg" || match[3] === "l" ? 1000 : 1;
+      return count * amount * multiplier;
+    }
+    return grams(value);
+  }
+
+  function positive(value) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  }
+
+  function hasNutrients(nutrients) {
+    return nutrients && NUTRIENTS.some(key => nutrients[key] != null);
+  }
+
+  function nutrientField(name, label, unit) {
+    return `<label><span class="label">${label}</span><input class="field" name="${name}" type="number" min="0" step="0.01" placeholder="${unit}"></label>`;
+  }
+
+  function metric(label, value, unit) {
+    return `<div class="metric"><span>${label}</span><strong>${fmt(value, ` ${unit}`)}</strong></div>`;
+  }
+
+  function progress(label, value, target, unit, color) {
+    const max = Number(target) || 0;
+    const pct = max > 0 ? Math.max(0, Math.min(100, (Number(value) / max) * 100)) : 0;
+    return `<div class="progress"><div class="progress-label"><span>${label}</span><span>${fmt(value, ` ${unit}`)} / ${fmt(target, ` ${unit}`)}</span></div><div class="track"><div class="fill ${color}" style="width:${pct}%"></div></div></div>`;
+  }
+
+  function opt(value, label, current) {
+    return `<option value="${esc(value)}" ${String(current || "") === String(value) ? "selected" : ""}>${esc(label)}</option>`;
+  }
+
+  function fmt(value, suffix) {
+    if (value === null || value === undefined || Number.isNaN(Number(value))) return "-";
+    return `${round(value)}${suffix || ""}`;
+  }
+
+  function round(value) {
+    return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+  }
+
+  function today() {
+    return iso(new Date());
+  }
+
+  function parseDate(value) {
+    return new Date(`${value || today()}T00:00:00`);
+  }
+
+  function iso(date) {
+    return date.toISOString().slice(0, 10);
+  }
+
+  function addDays(date, days) {
+    const copy = new Date(date);
+    copy.setDate(copy.getDate() + days);
+    return copy;
+  }
+
+  function makeId(prefix) {
+    return crypto.randomUUID ? crypto.randomUUID() : `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  }
+
+  function slug(value) {
+    return String(value).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+  }
+
+  function title(value) {
+    return String(value).toLowerCase().replace(/\b\w/g, letter => letter.toUpperCase()).replace(/\bAnd\b/g, "and");
+  }
+
+  function go(target) {
+    location.hash = target;
+    page = target;
+    render();
+  }
+
+  function errorBox(titleText, message) {
+    return `<div class="white-screen-guard"><h1 class="section-title">${esc(titleText)}</h1><p class="muted">${esc(message || "")}</p><button class="btn btn-primary" onclick="location.reload()">Reload</button></div>`;
+  }
+
+  function esc(value) {
+    return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+  }
+  </script>
+</body>
+</html>
